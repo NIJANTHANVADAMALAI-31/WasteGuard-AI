@@ -1,0 +1,155 @@
+{
+ "version": "demo-1.0",
+ "status": "DRAFT - needs expert validation",
+ "source": "HOWM Rules 2016, Schedule II Class A",
+ "elements": [
+  {
+   "element": "As",
+   "test": "TCLP",
+   "leach_limit_mg_l": 5,
+   "screen_mg_kg": 100
+  },
+  {
+   "element": "Ba",
+   "test": "TCLP",
+   "leach_limit_mg_l": 100,
+   "screen_mg_kg": 2000
+  },
+  {
+   "element": "Cd",
+   "test": "TCLP",
+   "leach_limit_mg_l": 1,
+   "screen_mg_kg": 20
+  },
+  {
+   "element": "Cr",
+   "test": "TCLP",
+   "leach_limit_mg_l": 5,
+   "screen_mg_kg": 100
+  },
+  {
+   "element": "Pb",
+   "test": "TCLP",
+   "leach_limit_mg_l": 5,
+   "screen_mg_kg": 100
+  },
+  {
+   "element": "Mn",
+   "test": "TCLP",
+   "leach_limit_mg_l": 10,
+   "screen_mg_kg": 200
+  },
+  {
+   "element": "Hg",
+   "test": "TCLP",
+   "leach_limit_mg_l": 0.2,
+   "screen_mg_kg": 4.0
+  },
+  {
+   "element": "Se",
+   "test": "TCLP",
+   "leach_limit_mg_l": 1,
+   "screen_mg_kg": 20
+  },
+  {
+   "element": "Ag",
+   "test": "TCLP",
+   "leach_limit_mg_l": 5,
+   "screen_mg_kg": 100
+  },
+  {
+   "element": "Sb",
+   "test": "STLC",
+   "leach_limit_mg_l": 15,
+   "screen_mg_kg": 150
+  },
+  {
+   "element": "Co",
+   "test": "STLC",
+   "leach_limit_mg_l": 80,
+   "screen_mg_kg": 800
+  },
+  {
+   "element": "Cu",
+   "test": "STLC",
+   "leach_limit_mg_l": 25,
+   "screen_mg_kg": 250
+  },
+  {
+   "element": "Mo",
+   "test": "STLC",
+   "leach_limit_mg_l": 350,
+   "screen_mg_kg": 3500
+  },
+  {
+   "element": "Ni",
+   "test": "STLC",
+   "leach_limit_mg_l": 20,
+   "screen_mg_kg": 200
+  },
+  {
+   "element": "Tl",
+   "test": "STLC",
+   "leach_limit_mg_l": 7,
+   "screen_mg_kg": 70
+  },
+  {
+   "element": "V",
+   "test": "STLC",
+   "leach_limit_mg_l": 24,
+   "screen_mg_kg": 240
+  },
+  {
+   "element": "Zn",
+   "test": "STLC",
+   "leach_limit_mg_l": 250,
+   "screen_mg_kg": 2500
+  }
+ ],
+ "raman_min_match": 0.85,
+ "rules": [
+  {
+   "id": "R1",
+   "if": "concentration >= screen_mg_kg",
+   "result": "POSSIBLE_EXCEEDANCE",
+   "action": "Laboratory leach test required"
+  },
+  {
+   "id": "R2",
+   "if": "concentration < screen_mg_kg",
+   "result": "BELOW_SCREEN",
+   "action": "Not a clearance"
+  },
+  {
+   "id": "R3",
+   "if": "blank and lod present",
+   "result": "UNKNOWN",
+   "action": "Ask whether not detected or not measured; never treat as zero"
+  },
+  {
+   "id": "R4",
+   "if": "abs(concentration - screen_mg_kg) <= error_2sigma",
+   "result": "BORDERLINE",
+   "action": "Expert review"
+  },
+  {
+   "id": "R5",
+   "if": "element == Cr",
+   "result": "SPECIATION_NEEDED",
+   "action": "Lab test for Cr(VI)"
+  },
+  {
+   "id": "R6",
+   "if": "match_score >= 0.85 and quality_flag == OK",
+   "result": "COMPOUND_INDICATED",
+   "action": "Confirm before treatment"
+  },
+  {
+   "id": "R7",
+   "if": "match_score < 0.85 or quality_flag != OK",
+   "result": "INCONCLUSIVE",
+   "action": "Rescan or laboratory test"
+  }
+ ],
+ "priority": "R4 before R1 and R2; R5 is added to any Cr result"
+}

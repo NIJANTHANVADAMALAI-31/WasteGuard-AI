@@ -1,0 +1,3 @@
+sample_ref,reading_id,instrument_type,instrument_serial,measured_at,compound_name,cas_number,match_score,laser_nm,quality_flag
+S-002,1,RAMAN,DEMO-RAM-01,2026-12-20T10:40:00+05:30,Toluene,108-88-3,0.93,785,OK
+S-002,2,RAMAN,DEMO-RAM-01,2026-12-20T10:42:00+05:30,Sodium nitrate,7631-99-4,0.61,785,FLUORESCENCE

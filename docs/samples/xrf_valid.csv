@@ -1,0 +1,5 @@
+sample_ref,reading_id,instrument_type,instrument_serial,measured_at,element,concentration,unit,error_2sigma,lod
+S-001,1,XRF,DEMO-XRF-01,2026-12-20T10:15:00+05:30,Pb,850,mg/kg,35,5
+S-001,2,XRF,DEMO-XRF-01,2026-12-20T10:15:00+05:30,Cd,12,mg/kg,3,4
+S-001,3,XRF,DEMO-XRF-01,2026-12-20T10:15:00+05:30,Cr,430,mg/kg,22,8
+S-001,4,XRF,DEMO-XRF-01,2026-12-20T10:15:00+05:30,Hg,,mg/kg,,3

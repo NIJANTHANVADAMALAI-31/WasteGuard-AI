@@ -1,0 +1,62 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: wasteguard
+      POSTGRES_USER: wasteguard
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_wg_change_me}
+    ports: ["5432:5432"]
+    volumes: ["wasteguard_pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wasteguard -d wasteguard"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg://wasteguard:${POSTGRES_PASSWORD:-local_wg_change_me}@db:5432/wasteguard
+      TOKEN_SIGNING_KEY: ${TOKEN_SIGNING_KEY:-local-development-key-change-before-deployment}
+      FRONTEND_ORIGIN: http://localhost:5173
+      COOKIE_SECURE: "false"
+      WASTEGUARD_STORAGE: /app/private_storage
+    ports: ["8000:8000"]
+    volumes: ["wasteguard_files:/app/private_storage"]
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    command: ["python", "-m", "app.worker"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://wasteguard:${POSTGRES_PASSWORD:-local_wg_change_me}@db:5432/wasteguard
+      TOKEN_SIGNING_KEY: ${TOKEN_SIGNING_KEY:-local-development-key-change-before-deployment}
+      WASTEGUARD_STORAGE: /app/private_storage
+    volumes: ["wasteguard_files:/app/private_storage"]
+    depends_on:
+      api:
+        condition: service_healthy
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_URL: http://localhost:8000/api/v1
+    restart: unless-stopped
+    ports: ["5173:80"]
+    depends_on: [api]
+volumes:
+  wasteguard_pgdata:
+  wasteguard_files:
