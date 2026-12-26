@@ -133,30 +133,103 @@ def health():
         return {'status':'ok','service':'wasteguard-api','database':'connected'}
     except Exception: return Response(content=json.dumps({'status':'degraded','database':'unavailable'}),status_code=503,media_type='application/json')
 
+
 @app.post('/api/v1/auth/login')
 def login(data: LoginIn, request: Request, response: Response, conn=Depends(db)):
-    key=(request.client.host if request.client else 'unknown')+'|'+data.email.lower(); now=time.time(); LOGIN_FAILURES[key]=[x for x in LOGIN_FAILURES.get(key,[]) if now-x<900]
-    if len(LOGIN_FAILURES[key])>=10: raise HTTPException(429,'Too many login attempts. Try again in 15 minutes.')
-    u=one(conn,"SELECT * FROM users WHERE lower(email)=lower(:email)",email=data.email)
-    if not u or u['status']!='ACTIVE': LOGIN_FAILURES[key].append(now); raise HTTPException(401,'Invalid credentials or disabled account')
-    try: ph.verify(u['password_hash'],data.password)
+    key = (request.client.host if request.client else 'unknown') + '|' + data.email.lower()
+    now = time.time()
+    LOGIN_FAILURES[key] = [x for x in LOGIN_FAILURES.get(key, []) if now - x < 900]
+
+    if len(LOGIN_FAILURES[key]) >= 10:
+        raise HTTPException(429, 'Too many login attempts. Try again in 15 minutes.')
+
+    u = one(conn, "SELECT * FROM users WHERE lower(email)=lower(:email)", email=data.email)
+
+    if not u or u['status'] != 'ACTIVE':
+        LOGIN_FAILURES[key].append(now)
+        raise HTTPException(401, 'Invalid credentials or disabled account')
+
+    try:
+        ph.verify(u['password_hash'], data.password)
     except VerifyMismatchError:
-        LOGIN_FAILURES[key].append(now); q(conn,"UPDATE users SET failed_logins=failed_logins+1 WHERE id=:id",id=u['id']); conn.commit(); raise HTTPException(401,'Invalid credentials')
-    roles=[x['code'] for x in rows(conn,"SELECT r.code FROM roles r JOIN user_roles ur ON ur.role_id=r.id WHERE ur.user_id=:id",id=u['id'])]
-    role=data.role or (roles[0] if len(roles)==1 else None)
-    if role not in roles: raise HTTPException(403,'Select one of your assigned roles')
-    LOGIN_FAILURES.pop(key,None)
-    if role in ('ADMIN','GOV_OFFICER') and u['mfa_required']:
-        if not u.get('mfa_secret_enc'): raise HTTPException(403,'MFA enrollment is required. Contact the administrator to enroll an authenticator.')
-        try: secret=mfa_cipher().decrypt(u['mfa_secret_enc'].encode()).decode()
-        except (InvalidToken,AttributeError): raise HTTPException(503,'MFA configuration is unavailable')
-        if not verify_totp(secret,data.totp_code or ''): LOGIN_FAILURES[key].append(now); raise HTTPException(401,'Invalid authenticator code')
-    refresh=secrets.token_urlsafe(48); csrf=csrf_value(); fam=str(uuid.uuid4()); exp=datetime.now(timezone.utc)+timedelta(days=REFRESH_DAYS)
-    q(conn,"INSERT INTO refresh_tokens(user_id,family_id,token_hash,expires_at) VALUES(:u,:f,:h,:e)",u=u['id'],f=fam,h=hashlib.sha256(refresh.encode()).hexdigest(),e=exp)
-    q(conn,"UPDATE users SET failed_logins=0 WHERE id=:id",id=u['id']); audit(conn,u['id'],role,'LOGIN','USER',u['id'],ip=request.client.host if request.client else None); conn.commit()
-    response.set_cookie('wg_refresh',refresh,httponly=True,secure=os.getenv('COOKIE_SECURE','false').lower()=='true',samesite='strict',path='/api/v1/auth',max_age=REFRESH_DAYS*86400)
-    response.set_cookie('wg_csrf',csrf,httponly=False,secure=os.getenv('COOKIE_SECURE','false').lower()=='true',samesite='strict',path='/',max_age=REFRESH_DAYS*86400)
-    return {'access_token':new_access(u['id'],role),'token_type':'bearer','expires_in':ACCESS_MINUTES*60,'csrf_token':csrf,'user':public_user(conn,u['id'])|{'active_role':role}}
+        LOGIN_FAILURES[key].append(now)
+        q(conn, "UPDATE users SET failed_logins=failed_logins+1 WHERE id=:id", id=u['id'])
+        conn.commit()
+        raise HTTPException(401, 'Invalid credentials')
+
+    roles = [
+        x['code'] for x in rows(
+            conn,
+            "SELECT r.code FROM roles r JOIN user_roles ur ON ur.role_id=r.id WHERE ur.user_id=:id",
+            id=u['id']
+        )
+    ]
+
+    role = data.role or (roles[0] if len(roles) == 1 else None)
+
+    if role not in roles:
+        raise HTTPException(403, 'Select one of your assigned roles')
+
+    LOGIN_FAILURES.pop(key, None)
+
+    if role in ('ADMIN', 'GOV_OFFICER') and u['mfa_required']:
+        if not u.get('mfa_secret_enc'):
+            raise HTTPException(403, 'MFA enrollment is required. Contact the administrator to enroll an authenticator.')
+
+        try:
+            secret = mfa_cipher().decrypt(u['mfa_secret_enc'].encode()).decode()
+        except (InvalidToken, AttributeError):
+            raise HTTPException(503, 'MFA configuration is unavailable')
+
+        if not verify_totp(secret, data.totp_code or ''):
+            LOGIN_FAILURES.setdefault(key, []).append(now)
+            raise HTTPException(401, 'Invalid authenticator code')
+
+    refresh = secrets.token_urlsafe(48)
+    csrf = csrf_value()
+    fam = str(uuid.uuid4())
+    exp = datetime.now(timezone.utc) + timedelta(days=REFRESH_DAYS)
+
+    q(
+        conn,
+        "INSERT INTO refresh_tokens(user_id,family_id,token_hash,expires_at) VALUES(:u,:f,:h,:e)",
+        u=u['id'],
+        f=fam,
+        h=hashlib.sha256(refresh.encode()).hexdigest(),
+        e=exp
+    )
+
+    q(conn, "UPDATE users SET failed_logins=0 WHERE id=:id", id=u['id'])
+    audit(conn, u['id'], role, 'LOGIN', 'USER', u['id'], ip=request.client.host if request.client else None)
+    conn.commit()
+
+    response.set_cookie(
+        'wg_refresh',
+        refresh,
+        httponly=True,
+        secure=os.getenv('COOKIE_SECURE', 'false').lower() == 'true',
+        samesite='strict',
+        path='/api/v1/auth',
+        max_age=REFRESH_DAYS * 86400
+    )
+
+    response.set_cookie(
+        'wg_csrf',
+        csrf,
+        httponly=False,
+        secure=os.getenv('COOKIE_SECURE', 'false').lower() == 'true',
+        samesite='strict',
+        path='/',
+        max_age=REFRESH_DAYS * 86400
+    )
+
+    return {
+        'access_token': new_access(u['id'], role),
+        'token_type': 'bearer',
+        'expires_in': ACCESS_MINUTES * 60,
+        'csrf_token': csrf,
+        'user': public_user(conn, u['id']) | {'active_role': role}
+    }
 
 @app.post('/api/v1/auth/refresh')
 def refresh(request: Request,response: Response,x_csrf_token: str|None=Header(default=None),conn=Depends(db)):
